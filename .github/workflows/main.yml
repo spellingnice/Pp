@@ -1,0 +1,88 @@
+name: RDP-Tailscale-Minimal
+
+on:
+  workflow_dispatch:
+    inputs:
+      ts_tailnet:         
+        description: Tailscale Tailnet (Email)
+        required: true 
+      ts_api_key:         
+        description: Tailscale API key
+        required: true
+      ts_authkey:         
+        description: Tailscale Auth key
+        required: true
+      rustdesk_password:
+        description: RustDesk Password
+        required: true
+      quick_test:         
+        description: Run 5-minute test
+        type: boolean
+        default: false
+      runtime_minutes:    
+        description: Runtime (max 360; default 355 when not test)
+        required: false
+        default: "355"
+      do_purge:           
+        description: Purge old devices
+        required: false
+        default: "false"
+      cycles:             
+        description: Handoff cycles left
+        required: false
+        default: "0"
+      rdp_count:          
+        description: RDP instances (ignored)
+        required: false
+        default: "1"
+      crd_code:
+        description: CRD code
+        required: false
+        default: ""
+      crd_pin:
+        description: CRD PIN
+        required: false
+        default: "123456"
+
+permissions:
+  contents: read
+
+jobs:
+  remote_runner:
+    runs-on: windows-latest
+    
+    env:
+      RDP_USER: RunnerAdmin
+      RDP_PASS: ${{ github.event.inputs.rustdesk_password }} 
+      IS_TEST: ${{ github.event.inputs.quick_test }}
+      RUNTIME_INPUT: ${{ github.event.inputs.runtime_minutes }}
+      PURGE: ${{ github.event.inputs.do_purge }}
+
+    steps:
+      - name: Setup-Runtime
+        id: set_runtime
+        shell: powershell
+        run: |
+          $inputMinutes = [int]$env:RUNTIME_INPUT
+          $finalMinutes = $inputMinutes
+          if ($env:IS_TEST -eq 'true') { $finalMinutes = 5 }
+          if ($finalMinutes -gt 360) { $finalMinutes = 360 }
+          $finalSeconds = $finalMinutes * 60
+          echo "FINAL_SECONDS=$finalSeconds" | Out-File -FilePath $env:GITHUB_ENV -Encoding UTF8 -Append
+
+      - name: Connect-Tailscale
+        uses: tailscale/github-action@v2
+        with:
+          authkey: ${{ github.event.inputs.ts_authkey }}
+
+      - name: Download-RustDesk
+        id: download_rustdesk
+        shell: powershell
+        run: |
+          $rd_url = "https://github.com/rustdesk/rustdesk/releases/download/1.2.6/rustdesk-1.2.6-win64.exe"
+          $rd_exe = "rustdesk.exe"
+          Invoke-WebRequest -Uri $rd_url -OutFile $rd_exe
+
+      - name: Run-RustDesk
+        id: run_
+        
